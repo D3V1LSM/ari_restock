@@ -14,9 +14,9 @@ jobs:
       - run: python monitor.py
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-      # seen.json e' lo stato: va ricommittato per non rinotificare
+      # state.json e' lo stato: va ricommittato per non rinotificare
       - run: |
-          git add seen.json
+          git add state.json
           git diff --cached --quiet && exit 0
           git -c user.name=vinyl-alert -c user.email=vinyl-alert@users.noreply.github.com commit -m "update seen"
           git push
