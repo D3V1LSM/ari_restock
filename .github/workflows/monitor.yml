@@ -1,0 +1,22 @@
+name: vinyl-alert
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: vinyl-alert
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python monitor.py
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      # seen.json e' lo stato: va ricommittato per non rinotificare
+      - run: |
+          git add seen.json
+          git diff --cached --quiet && exit 0
+          git -c user.name=vinyl-alert -c user.email=vinyl-alert@users.noreply.github.com commit -m "update seen"
+          git push
