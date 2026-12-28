@@ -2,7 +2,7 @@
 
 Fonte: endpoint UCP ufficiale del negozio (search_catalog), non scraping.
 """
-import json, os, re, sys, urllib.request
+import json, os, re, sys, time, urllib.request
 import xml.etree.ElementTree as ET
 
 SITE = "https://shopde.arianagrande.com"
@@ -33,8 +33,20 @@ def search(cursor=None):
     with urllib.request.urlopen(req, timeout=30) as r:
         d = json.load(r)
     if "error" in d:
-        sys.exit(f"errore catalogo: {d['error']}")
+        raise RuntimeError(f"errore catalogo: {d['error']}")
     return json.loads(d["result"]["content"][0]["text"])
+
+
+def search_retry(cursor=None, tries=3, wait=20):
+    # il negozio ogni tanto risponde con un errore che passa da solo: riprova prima di fallire
+    for n in range(1, tries + 1):
+        try:
+            return search(cursor)
+        except Exception as e:
+            print(f"tentativo {n}/{tries} fallito: {e}")
+            if n == tries:
+                raise
+            time.sleep(wait)
 
 
 def vinyls(products):
@@ -114,7 +126,7 @@ def notify(text, click=SITE, priority="default"):
 def main():
     products, cursor = [], None
     while True:
-        d = search(cursor)
+        d = search_retry(cursor)
         products += d.get("products") or []
         page = d.get("pagination") or {}
         cursor = page.get("cursor")
@@ -173,6 +185,22 @@ def selftest():
     # catalogo -> nascosto: il prezzo noto resta
     changes(old, {**v, h["url"]: dict(h)})
     assert old[h["url"]] == {**h, "price": 2000}, old[h["url"]]
+    global search
+    real, calls = search, []
+    def flaky(cursor=None):
+        calls.append(1)
+        if len(calls) < 3:
+            raise OSError("boom")
+        return {"products": []}
+    search = flaky
+    assert search_retry(wait=0) == {"products": []} and len(calls) == 3
+    calls.clear()
+    try:
+        search_retry(tries=2, wait=0)
+        assert False, "doveva fallire"
+    except OSError:
+        pass
+    search = real
     print("ok")
 
 
